@@ -69,30 +69,75 @@ async function generateWithAI(resumeText: string, projectNotes: string, current:
 
   if (geminiKey) {
     const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const endpoint = "https://generativelanguage.googleapis.com/v1beta/interactions";
     const body = JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
-      generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
+      model,
+      input: `${systemPrompt}\n\n${userPrompt}`,
+      response_format: {
+        type: "text",
+        mime_type: "application/json",
+        schema: {
+          type: "object",
+          properties: {
+            name: { type: "string" },
+            school: { type: "string" },
+            grade: { type: "string" },
+            location: { type: "string" },
+            headline: { type: "string" },
+            bio: { type: "string" },
+            skills: { type: "array", items: { type: "string" } },
+            interests: { type: "array", items: { type: "string" } },
+            projects: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  title: { type: "string" },
+                  description: { type: "string" },
+                  tags: { type: "array", items: { type: "string" } },
+                  link: { type: "string" },
+                },
+                required: ["title", "description", "tags"],
+              },
+            },
+            links: {
+              type: "object",
+              properties: {
+                github: { type: "string" },
+                linkedin: { type: "string" },
+                portfolio: { type: "string" },
+                email: { type: "string" },
+              },
+            },
+          },
+          required: ["name", "school", "grade", "location", "headline", "bio", "skills", "interests", "projects", "links"],
+        },
+      },
     });
-    let lastStatus = 503;
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "x-goog-api-key": geminiKey, "Content-Type": "application/json" },
-        body,
-      });
-      lastStatus = response.status;
-      if (response.ok) {
-        const result = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
-        const content = result.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("");
-        if (content) return { profile: safeProfile(JSON.parse(content)), engine: "google-gemini" };
-        failures.push("gemini-empty");
-        break;
+    let lastFailure = "unavailable";
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: { "x-goog-api-key": geminiKey, "Content-Type": "application/json" },
+          body,
+          signal: AbortSignal.timeout(15000),
+        });
+        lastFailure = String(response.status);
+        if (response.ok) {
+          const result = await response.json() as { steps?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }> };
+          const content = result.steps?.filter((step) => step.type === "model_output").flatMap((step) => step.content || []).find((part) => part.type === "text")?.text;
+          if (content) return { profile: safeProfile(JSON.parse(content)), engine: "google-gemini" };
+          lastFailure = "empty";
+          break;
+        }
+        if (response.status !== 503) break;
+      } catch (error) {
+        lastFailure = error instanceof Error && error.name === "TimeoutError" ? "timeout" : "network";
       }
-      if (response.status !== 503 || attempt === 2) break;
-      await new Promise((resolve) => setTimeout(resolve, 500 * (2 ** attempt)));
+      if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 500));
     }
-    if (!failures.includes("gemini-empty")) failures.push(`gemini-${lastStatus}`);
+    failures.push(`gemini-${lastFailure}`);
   }
 
   const gatewayToken = gatewayKey || oidcToken;
