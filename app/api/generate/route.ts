@@ -39,11 +39,12 @@ function safeProfile(value: unknown): Partial<Student> {
 
 async function generateWithAI(resumeText: string, projectNotes: string, current: Student, request: Request) {
   const directKey = process.env.OPENAI_API_KEY;
+  const gatewayKey = process.env.AI_GATEWAY_API_KEY;
   const oidcToken = request.headers.get("x-vercel-oidc-token") || process.env.VERCEL_OIDC_TOKEN;
-  const token = directKey || oidcToken;
+  const token = directKey || gatewayKey || oidcToken;
   if (!token) return { profile: null, engine: "local-no-token" };
 
-  const usesGateway = !directKey && Boolean(oidcToken);
+  const usesGateway = !directKey && Boolean(gatewayKey || oidcToken);
   const endpoint = usesGateway ? "https://ai-gateway.vercel.sh/v1/chat/completions" : "https://api.openai.com/v1/chat/completions";
   const model = usesGateway ? (process.env.AI_GATEWAY_MODEL || "openai/gpt-4.1-mini") : (process.env.OPENAI_MODEL || "gpt-4o-mini");
   const response = await fetch(endpoint, {
