@@ -24,7 +24,7 @@ export const students: Student[] = [
         tags: ["Product thinking", "AI", "Finalist"],
       },
     ],
-    featured: true,
+    featured: false,
     available: true,
     links: {},
   },

@@ -58,7 +58,7 @@ export function Directory({ initialStudents }: { initialStudents: Student[] }) {
       if (!terms.length) return true;
       const haystack = [student.name, student.school, student.grade, student.location, student.headline, student.bio, ...student.skills, ...student.interests, ...student.projects.flatMap((project) => [project.title, project.description, ...project.tags])].join(" ").toLowerCase();
       return terms.every((term) => haystack.includes(term));
-    });
+    }).sort((first, second) => Number(second.featured) - Number(first.featured));
   }, [filter, query, studentList]);
 
   return (
