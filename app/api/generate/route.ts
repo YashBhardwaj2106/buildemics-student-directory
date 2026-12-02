@@ -68,10 +68,11 @@ async function generateWithAI(resumeText: string, projectNotes: string, current:
   }
 
   if (geminiKey) {
-    const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+    const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
     const endpoint = "https://generativelanguage.googleapis.com/v1beta/interactions";
     const body = JSON.stringify({
       model,
+      store: false,
       input: `${systemPrompt}\n\n${userPrompt}`,
       response_format: {
         type: "text",
