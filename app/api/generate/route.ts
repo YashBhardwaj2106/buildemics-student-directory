@@ -39,31 +39,73 @@ function safeProfile(value: unknown): Partial<Student> {
 
 async function generateWithAI(resumeText: string, projectNotes: string, current: Student, request: Request) {
   const directKey = process.env.OPENAI_API_KEY;
+  const geminiKey = process.env.GEMINI_API_KEY;
   const gatewayKey = process.env.AI_GATEWAY_API_KEY;
   const oidcToken = request.headers.get("x-vercel-oidc-token") || process.env.VERCEL_OIDC_TOKEN;
-  const token = directKey || gatewayKey || oidcToken;
-  if (!token) return { profile: null, engine: "local-no-token" };
+  if (!directKey && !geminiKey && !gatewayKey && !oidcToken) return { profile: null, engine: "local-no-token" };
 
-  const usesGateway = !directKey && Boolean(gatewayKey || oidcToken);
-  const endpoint = usesGateway ? "https://ai-gateway.vercel.sh/v1/chat/completions" : "https://api.openai.com/v1/chat/completions";
-  const model = usesGateway ? (process.env.AI_GATEWAY_MODEL || "openai/gpt-4.1-mini") : (process.env.OPENAI_MODEL || "gpt-4o-mini");
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model,
-      response_format: { type: "json_object" },
-      temperature: 0.2,
-      messages: [
-        { role: "system", content: "You structure student resumes into accurate public profiles. Return only JSON with: name, school, grade, location, headline (max 120 chars), bio (2 sentences), skills (max 10), interests (max 5), projects (title, description, tags, optional link), and links. Do not invent facts, metrics or links. Preserve useful current-profile facts when the resume is silent." },
-        { role: "user", content: `CURRENT PROFILE:\n${JSON.stringify(current)}\n\nRESUME:\n${resumeText.slice(0, 18000)}\n\nPROJECT NOTES:\n${projectNotes.slice(0, 4000)}` },
-      ],
-    }),
-  });
-  if (!response.ok) return { profile: null, engine: `${usesGateway ? "gateway" : "openai"}-${response.status}` };
-  const result = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
-  const content = result.choices?.[0]?.message?.content;
-  return content ? { profile: safeProfile(JSON.parse(content)), engine: usesGateway ? "vercel-ai-gateway" : "openai" } : { profile: null, engine: `${usesGateway ? "gateway" : "openai"}-empty` };
+  const systemPrompt = "You structure student resumes into accurate public profiles. Return only JSON with: name, school, grade, location, headline (max 120 chars), bio (2 sentences), skills (max 10), interests (max 5), projects (title, description, tags, optional link), and links. Do not invent facts, metrics or links. Preserve useful current-profile facts when the resume is silent.";
+  const userPrompt = `CURRENT PROFILE:\n${JSON.stringify(current)}\n\nRESUME:\n${resumeText.slice(0, 18000)}\n\nPROJECT NOTES:\n${projectNotes.slice(0, 4000)}`;
+  const failures: string[] = [];
+
+  if (directKey) {
+    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${directKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+        response_format: { type: "json_object" },
+        temperature: 0.2,
+        messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userPrompt }],
+      }),
+    });
+    if (response.ok) {
+      const result = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
+      const content = result.choices?.[0]?.message?.content;
+      if (content) return { profile: safeProfile(JSON.parse(content)), engine: "openai" };
+      failures.push("openai-empty");
+    } else failures.push(`openai-${response.status}`);
+  }
+
+  if (geminiKey) {
+    const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST",
+      headers: { "x-goog-api-key": geminiKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
+        generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
+      }),
+    });
+    if (response.ok) {
+      const result = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+      const content = result.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("");
+      if (content) return { profile: safeProfile(JSON.parse(content)), engine: "google-gemini" };
+      failures.push("gemini-empty");
+    } else failures.push(`gemini-${response.status}`);
+  }
+
+  const gatewayToken = gatewayKey || oidcToken;
+  if (gatewayToken) {
+    const response = await fetch("https://ai-gateway.vercel.sh/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${gatewayToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: process.env.AI_GATEWAY_MODEL || "openai/gpt-4.1-mini",
+        response_format: { type: "json_object" },
+        temperature: 0.2,
+        messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userPrompt }],
+      }),
+    });
+    if (response.ok) {
+      const result = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
+      const content = result.choices?.[0]?.message?.content;
+      if (content) return { profile: safeProfile(JSON.parse(content)), engine: "vercel-ai-gateway" };
+      failures.push("gateway-empty");
+    } else failures.push(`gateway-${response.status}`);
+  }
+
+  return { profile: null, engine: failures.join(",") || "local-no-token" };
 }
 
 function generateLocally(resumeText: string, projectNotes: string, current: Student): Partial<Student> {

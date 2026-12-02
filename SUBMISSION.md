@@ -29,7 +29,7 @@
 - [ ] Demo login shown clearly on the login page
 - [ ] One-minute walkthrough recorded and accessible without permission requests
 - [ ] Production URL configured as `NEXT_PUBLIC_SITE_URL`
-- [ ] Optional `OPENAI_API_KEY` configured for live LLM generation
+- [ ] `GEMINI_API_KEY`, `OPENAI_API_KEY`, or `AI_GATEWAY_API_KEY` configured for live LLM generation
 - [ ] Home, login, editor, profile, sitemap, `llms.txt` and Open Graph image checked live
 
 ## Submission email details

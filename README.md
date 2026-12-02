@@ -12,7 +12,7 @@ The assignment demo uses an open email sign-in: enter any valid email address. N
 - schema.org `Person` JSON-LD, sitemap, robots rules and `llms.txt`
 - Researcher-first sorting and Buildemics Researcher badges
 - Search across names, skills, subjects, projects and schools
-- Resume PDF extraction with real LLM generation through OpenAI locally or Vercel AI Gateway OIDC in production, plus a resilient local fallback
+- Resume PDF extraction with real LLM generation through Google Gemini, OpenAI, or Vercel AI Gateway, plus a resilient local fallback
 - Field-level privacy controls, explicit consent and local demo persistence
 - Responsive Buildemics-branded interface and per-profile Open Graph images
 - Ten realistic seed profiles so the directory feels complete
@@ -29,4 +29,4 @@ Open `http://localhost:3000`. The email sign-in is intentionally a frictionless 
 
 ## Production notes
 
-Set `NEXT_PUBLIC_SITE_URL` to the final canonical URL. Local development can use `OPENAI_API_KEY`; Vercel deployments use the platform-provided OIDC token with AI Gateway, so no long-lived provider secret is required. The deterministic extractor remains available if an AI provider is temporarily unavailable. A production follow-up would replace the browser-local demo session and profile store with Auth.js and Postgres/Prisma, add moderation and guardian consent rules, and process uploaded files in isolated object storage.
+Set `NEXT_PUBLIC_SITE_URL` to the final canonical URL. For live LLM generation, configure `GEMINI_API_KEY`, `OPENAI_API_KEY`, or `AI_GATEWAY_API_KEY`; the server tries available providers in that order before using the deterministic extractor when every AI provider is unavailable. Optional model overrides are `GEMINI_MODEL`, `OPENAI_MODEL`, and `AI_GATEWAY_MODEL`. A production follow-up would replace the browser-local demo session and profile store with Auth.js and Postgres/Prisma, add moderation and guardian consent rules, and process uploaded files in isolated object storage.
