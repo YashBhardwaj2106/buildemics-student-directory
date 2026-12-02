@@ -2,6 +2,10 @@
 
 A working student public directory built for the Buildemics Tech Intern assignment. Students can sign in, upload a resume or project notes, review an AI-structured profile, control privacy, explicitly consent, and publish a profile to a searchable directory.
 
+**Live demo:** https://buildemics-student-directory-nine.vercel.app
+
+The assignment demo uses an open email sign-in: enter any valid email address. No password or private account is required.
+
 ## Highlights
 
 - Server-rendered, clean student profile URLs
