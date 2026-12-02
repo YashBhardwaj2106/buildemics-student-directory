@@ -69,20 +69,30 @@ async function generateWithAI(resumeText: string, projectNotes: string, current:
 
   if (geminiKey) {
     const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      headers: { "x-goog-api-key": geminiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
-      }),
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const body = JSON.stringify({
+      contents: [{ role: "user", parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
+      generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
     });
-    if (response.ok) {
-      const result = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
-      const content = result.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("");
-      if (content) return { profile: safeProfile(JSON.parse(content)), engine: "google-gemini" };
-      failures.push("gemini-empty");
-    } else failures.push(`gemini-${response.status}`);
+    let lastStatus = 503;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "x-goog-api-key": geminiKey, "Content-Type": "application/json" },
+        body,
+      });
+      lastStatus = response.status;
+      if (response.ok) {
+        const result = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+        const content = result.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("");
+        if (content) return { profile: safeProfile(JSON.parse(content)), engine: "google-gemini" };
+        failures.push("gemini-empty");
+        break;
+      }
+      if (response.status !== 503 || attempt === 2) break;
+      await new Promise((resolve) => setTimeout(resolve, 500 * (2 ** attempt)));
+    }
+    if (!failures.includes("gemini-empty")) failures.push(`gemini-${lastStatus}`);
   }
 
   const gatewayToken = gatewayKey || oidcToken;
