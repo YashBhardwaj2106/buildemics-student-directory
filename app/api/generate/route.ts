@@ -41,7 +41,7 @@ async function generateWithAI(resumeText: string, projectNotes: string, current:
   const directKey = process.env.OPENAI_API_KEY;
   const oidcToken = request.headers.get("x-vercel-oidc-token") || process.env.VERCEL_OIDC_TOKEN;
   const token = directKey || oidcToken;
-  if (!token) return null;
+  if (!token) return { profile: null, engine: "local-no-token" };
 
   const usesGateway = !directKey && Boolean(oidcToken);
   const endpoint = usesGateway ? "https://ai-gateway.vercel.sh/v1/chat/completions" : "https://api.openai.com/v1/chat/completions";
@@ -59,10 +59,10 @@ async function generateWithAI(resumeText: string, projectNotes: string, current:
       ],
     }),
   });
-  if (!response.ok) return null;
+  if (!response.ok) return { profile: null, engine: `${usesGateway ? "gateway" : "openai"}-${response.status}` };
   const result = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
   const content = result.choices?.[0]?.message?.content;
-  return content ? { profile: safeProfile(JSON.parse(content)), engine: usesGateway ? "vercel-ai-gateway" : "openai" } : null;
+  return content ? { profile: safeProfile(JSON.parse(content)), engine: usesGateway ? "vercel-ai-gateway" : "openai" } : { profile: null, engine: `${usesGateway ? "gateway" : "openai"}-empty` };
 }
 
 function generateLocally(resumeText: string, projectNotes: string, current: Student): Partial<Student> {
@@ -105,8 +105,8 @@ export async function POST(request: Request) {
     const current = JSON.parse(String(form.get("currentProfile") || "{}")) as Student;
     const resumeText = await extractText(file);
     const aiResult = await generateWithAI(resumeText, projectNotes, current, request);
-    const profile = aiResult?.profile || generateLocally(resumeText, projectNotes, current);
-    return NextResponse.json(profile, { headers: { "X-Buildemics-Generator": aiResult?.engine || "local-extractor" } });
+    const profile = aiResult.profile || generateLocally(resumeText, projectNotes, current);
+    return NextResponse.json(profile, { headers: { "X-Buildemics-Generator": aiResult.engine } });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to generate profile" }, { status: 400 });
   }
