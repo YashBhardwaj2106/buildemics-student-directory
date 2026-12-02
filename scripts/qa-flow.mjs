@@ -1,5 +1,7 @@
+const baseUrl = process.env.QA_BASE_URL || "http://localhost:3000";
+const targetHost = new URL(baseUrl).host;
 const targets = await fetch("http://localhost:9222/json/list").then((response) => response.json());
-const page = targets.find((target) => target.type === "page" && target.url.includes("localhost:3000"));
+const page = targets.find((target) => target.type === "page" && target.url.includes(targetHost));
 if (!page) throw new Error("QA browser page not found");
 
 const socket = new WebSocket(page.webSocketDebuggerUrl);
@@ -32,13 +34,13 @@ const evaluate = async (expression) => {
   return result.result.value;
 };
 
-await command("Page.navigate", { url: "http://localhost:3000/login" });
-await pause(900);
+await command("Page.navigate", { url: `${baseUrl}/login` });
+await pause(2500);
 const loginButtonFound = await evaluate("Boolean(document.querySelector('.auth-form .button-wide'))");
 if (!loginButtonFound) throw new Error("Login button was not rendered");
 await evaluate("localStorage.removeItem('buildemics-profile'); true");
 await evaluate("document.querySelector('.auth-form .button-wide').click(); true");
-await pause(1100);
+await pause(1500);
 const afterLogin = await evaluate("location.pathname");
 if (afterLogin !== "/profile") throw new Error(`Expected /profile after login, received ${afterLogin}`);
 
