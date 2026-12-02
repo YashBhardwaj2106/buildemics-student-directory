@@ -1,0 +1,27 @@
+# dependencies and build output
+/node_modules
+/.next
+/out
+
+# local environment values
+.env*
+!.env.example
+
+# local tool caches and visual QA artifacts
+/.npm-cache
+/.edge-qa
+/.vercel-data
+/.vercel-config
+/.vercel-cache
+/.vercel
+/homepage.png
+/login.png
+/profile-editor.png
+/student-profile.png
+/mobile-*.png
+
+# logs and editor files
+*.log
+*.tsbuildinfo
+.DS_Store
+Thumbs.db

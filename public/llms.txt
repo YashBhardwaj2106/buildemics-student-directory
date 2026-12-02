@@ -1,0 +1,20 @@
+# Buildemics Student Network
+
+> A public, consent-based directory of student researchers and builders.
+
+## What this site contains
+- Server-rendered public student profiles with clean, stable URLs.
+- Student-authored biographies, skills, research interests and project summaries.
+- A `Buildemics Researcher` badge for students who completed a Buildemics research programme.
+- JSON-LD using schema.org `Person` on every public profile.
+
+## Important interpretation notes
+- Only profiles with explicit student consent appear publicly.
+- The researcher badge is an administrative status, not an academic credential.
+- Profile facts should be cited from the individual canonical profile URL.
+- Private profile builder and API routes are not intended for indexing.
+
+## Key pages
+- Directory: /
+- Sitemap: /sitemap.xml
+- Student profiles: /students/{student-slug}
