@@ -37,14 +37,20 @@ function safeProfile(value: unknown): Partial<Student> {
   };
 }
 
-async function generateWithOpenAI(resumeText: string, projectNotes: string, current: Student) {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) return null;
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+async function generateWithAI(resumeText: string, projectNotes: string, current: Student, request: Request) {
+  const directKey = process.env.OPENAI_API_KEY;
+  const oidcToken = request.headers.get("x-vercel-oidc-token") || process.env.VERCEL_OIDC_TOKEN;
+  const token = directKey || oidcToken;
+  if (!token) return null;
+
+  const usesGateway = !directKey && Boolean(oidcToken);
+  const endpoint = usesGateway ? "https://ai-gateway.vercel.sh/v1/chat/completions" : "https://api.openai.com/v1/chat/completions";
+  const model = usesGateway ? (process.env.AI_GATEWAY_MODEL || "openai/gpt-4.1-mini") : (process.env.OPENAI_MODEL || "gpt-4o-mini");
+  const response = await fetch(endpoint, {
     method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+      model,
       response_format: { type: "json_object" },
       temperature: 0.2,
       messages: [
@@ -56,7 +62,7 @@ async function generateWithOpenAI(resumeText: string, projectNotes: string, curr
   if (!response.ok) return null;
   const result = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
   const content = result.choices?.[0]?.message?.content;
-  return content ? safeProfile(JSON.parse(content)) : null;
+  return content ? { profile: safeProfile(JSON.parse(content)), engine: usesGateway ? "vercel-ai-gateway" : "openai" } : null;
 }
 
 function generateLocally(resumeText: string, projectNotes: string, current: Student): Partial<Student> {
@@ -98,8 +104,9 @@ export async function POST(request: Request) {
     const projectNotes = String(form.get("projects") || "");
     const current = JSON.parse(String(form.get("currentProfile") || "{}")) as Student;
     const resumeText = await extractText(file);
-    const aiProfile = await generateWithOpenAI(resumeText, projectNotes, current);
-    return NextResponse.json(aiProfile || generateLocally(resumeText, projectNotes, current));
+    const aiResult = await generateWithAI(resumeText, projectNotes, current, request);
+    const profile = aiResult?.profile || generateLocally(resumeText, projectNotes, current);
+    return NextResponse.json(profile, { headers: { "X-Buildemics-Generator": aiResult?.engine || "local-extractor" } });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to generate profile" }, { status: 400 });
   }
