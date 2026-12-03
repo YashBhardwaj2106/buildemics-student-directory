@@ -7,7 +7,7 @@ import { ArrowIcon, CheckIcon, LockIcon, SparkIcon } from "@/components/Icons";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("yash.bhardwaj@example.com");
+  const [email, setEmail] = useState("ananya.rao@example.com");
   const [loading, setLoading] = useState(false);
 
   function submit(event: FormEvent) {
